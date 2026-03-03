@@ -1,6 +1,8 @@
 package model
 
 import (
+	"math"
+
 	"github.com/azeebneuron/Go-GPT/autograd"
 )
 
@@ -64,7 +66,7 @@ func Forward(tokenID, posID int, sd *StateDict, cfg Config, kv *KVCache) []*auto
 				for j := 0; j < cfg.HeadDim; j++ {
 					dot = dot.Add(qH[j].Mul(kH[j]))
 				}
-				attnLogits[t] = dot.ScalarMul(1.0 / float64(cfg.HeadDim))
+				attnLogits[t] = dot.ScalarMul(1.0 / math.Sqrt(float64(cfg.HeadDim)))
 			}
 
 			attnWeights := Softmax(attnLogits)
