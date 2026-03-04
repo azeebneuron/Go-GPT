@@ -9,17 +9,15 @@ import (
 // KVCache stores the key and value vectors for each layer across positions.
 // This allows efficient autoregressive generation without recomputing past states.
 type KVCache struct {
-	Keys   [][]*autograd.Value // [n_layer][position] each entry is [n_embd]
-	Values [][]*autograd.Value
-	keyBuf [][][]*autograd.Value // [n_layer][position][n_embd]
-	valBuf [][][]*autograd.Value
+	keys [][][]*autograd.Value // [n_layer][position][n_embd]
+	vals [][][]*autograd.Value
 }
 
 // NewKVCache creates an empty KV cache for the given number of layers.
 func NewKVCache(nLayer int) *KVCache {
 	return &KVCache{
-		keyBuf: make([][][]*autograd.Value, nLayer),
-		valBuf: make([][][]*autograd.Value, nLayer),
+		keys: make([][][]*autograd.Value, nLayer),
+		vals: make([][][]*autograd.Value, nLayer),
 	}
 }
 
@@ -45,8 +43,8 @@ func Forward(tokenID, posID int, sd *StateDict, cfg Config, kv *KVCache) []*auto
 		v := Linear(x, layer.AttnWV)
 
 		// Append to KV cache
-		kv.keyBuf[li] = append(kv.keyBuf[li], k)
-		kv.valBuf[li] = append(kv.valBuf[li], v)
+		kv.keys[li] = append(kv.keys[li], k)
+		kv.vals[li] = append(kv.vals[li], v)
 
 		// Multi-head attention
 		xAttn := make([]*autograd.Value, 0, cfg.NEmbd)
@@ -58,10 +56,10 @@ func Forward(tokenID, posID int, sd *StateDict, cfg Config, kv *KVCache) []*auto
 			qH := q[hs:he]
 
 			// Compute attention scores against all cached keys
-			nPos := len(kv.keyBuf[li])
+			nPos := len(kv.keys[li])
 			attnLogits := make([]*autograd.Value, nPos)
 			for t := 0; t < nPos; t++ {
-				kH := kv.keyBuf[li][t][hs:he]
+				kH := kv.keys[li][t][hs:he]
 				dot := autograd.NewValue(0)
 				for j := 0; j < cfg.HeadDim; j++ {
 					dot = dot.Add(qH[j].Mul(kH[j]))
@@ -76,7 +74,7 @@ func Forward(tokenID, posID int, sd *StateDict, cfg Config, kv *KVCache) []*auto
 			for j := 0; j < cfg.HeadDim; j++ {
 				sum := autograd.NewValue(0)
 				for t := 0; t < nPos; t++ {
-					vH := kv.valBuf[li][t][hs:he]
+					vH := kv.vals[li][t][hs:he]
 					sum = sum.Add(attnWeights[t].Mul(vH[j]))
 				}
 				headOut[j] = sum
